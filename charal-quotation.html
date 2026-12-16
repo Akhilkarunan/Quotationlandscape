@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHARAL Quotation Maker</title>
+<style>
+:root{--g:#2f4a37;--line:#ccc;--mute:#666}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",Arial,sans-serif;background:#e8ebe8;color:#222;display:flex;gap:20px;padding:20px;align-items:flex-start}
+#editor{width:400px;flex:none;background:#fff;padding:16px;max-height:calc(100vh - 40px);overflow:auto;position:sticky;top:20px}
+h2{color:var(--g);font-size:15px;margin:18px 0 6px}
+label{display:block;font-size:12px;color:var(--mute);margin-top:6px}
+input,textarea{width:100%;font:inherit;font-size:13px;padding:6px;border:1px solid var(--line);border-radius:3px;color:#222}
+textarea{resize:vertical}
+.box{border:1px solid var(--line);border-left:3px solid var(--g);padding:8px;margin-bottom:8px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+button{font:inherit;font-size:13px;padding:8px 12px;border:1px solid var(--g);background:#fff;color:var(--g);border-radius:3px;cursor:pointer}
+button.main{background:var(--g);color:#fff}
+.bar{display:flex;gap:8px;position:sticky;top:-16px;background:#fff;padding:8px 0;z-index:1}
+.remove{border:0;color:#a33;padding:4px 0}
+#wrap{flex:1;overflow:auto}
+#paper{width:794px;min-height:1120px;margin:auto;background:#fff;padding:50px 52px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.head{display:flex;justify-content:space-between;gap:20px;border-bottom:4px solid var(--g);padding-bottom:14px}
+.head h1{font:700 30px Georgia,serif;color:var(--g)}
+.head .r{text-align:right}
+.r h3{font-size:22px}
+.pre{white-space:pre-line}
+table{width:100%;border-collapse:collapse}
+.items{margin-top:22px}
+th{color:var(--mute);text-align:left;font-size:12px}
+td,th{padding:7px 6px}
+.items td{border-bottom:1px solid var(--line)}
+.n{text-align:right}
+.totals{width:55%;margin:10px 0 14px auto}
+.totals td{border-bottom:1px solid var(--line)}
+.totals tr:last-child{font-weight:700}
+h4{font-size:17px;margin:16px 0 4px}
+.lay{border-left:4px solid var(--g);padding-left:10px}
+.sign{text-align:right;margin-top:50px}
+.lay-block,tr,.sign,.totals{break-inside:avoid}
+@media(max-width:900px){body{flex-direction:column;align-items:stretch;padding:8px}#editor{width:100%;position:static;max-height:none}}
+@page{size:A4;margin:10mm}
+@media print{
+ body{display:block;background:#fff;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ #editor{display:none}
+ #wrap{overflow:visible}
+ #paper{width:100%;min-height:0;padding:0}
+}
+</style>
+</head>
+<body>
+<div id="editor">
+ <div class="bar"><button class="main" onclick="printDoc()">Print / Save as PDF</button></div>
+ <p style="font-size:12px;color:#666">To download a PDF, choose “Save as PDF” as the printer. Your edits are lost if you close or refresh this page.</p>
+ <h2>Quotation details</h2><div id="meta"></div>
+ <h2>Bill to</h2><div id="bill"></div>
+ <h2>Items</h2><div id="items"></div><button onclick="addItem()">Add item</button>
+ <h2>Notes</h2><textarea id="notes" rows="2"></textarea>
+ <h2>Laying instructions</h2><div id="lays"></div><button onclick="addLay()">Add instructions</button>
+ <h2>Terms</h2><textarea id="terms" rows="3"></textarea>
+ <h2>Company details</h2><div id="co"></div>
+</div>
+<div id="wrap"><div id="paper"></div></div>
+
+<script>
+const d={
+ co:{name:"CHARAL Landscapes",addr:"PUTHUPPADY P.O, CHIRAPPADY,\nKOTHAMANGALAM, KERALA - 686673.\nGSTIN: 32AAWFC8515C1ZH · 9744779897"},
+ meta:{no:"QT/2026/0013",date:"2026-12-16",valid:"2026-12-31"},
+ bill:{name:"Noyal Ads & Interiors",addr:"2/185, Varikoli, Puthencruz Ernakulam kerala - 682308",gstin:"32AEHPN4362D1ZT",place:"Kerala"},
+ items:[["Bangalore stone",140],["Rajasthan Kotta Stone",120],["Kadappa Stone",98],["Tandur Stone",100]].map(([desc,rate])=>({desc,hsn:"6802",qty:1,unit:"SQFT",rate,disc:0})),
+ notes:"Bangalore stone (45 to 50mm half cut) Earth levelling extra charge",
+ lays:[{title:"Bangalore stone",text:"BANGALORE STONE – INSTALLATION & TERMS\n\n1. Soil Compaction – Compact the soil properly before installation.\n2. Gravel Base – Spread and level a 2-inch gravel layer before laying the stones.\n3. Unloading – CHARAL staff will handle unloading. Any additional union or local unloading charges must be paid by the client.\n4. Payment Terms – 75% payment is due upon stone arrival at the site. The remaining balance will be paid as agreed.\n\nCHARAL – Quality Materials, Professional Installation & Reliable Service."}],
+ terms:"1. Prices valid for the quotation period.\n2. Goods once sold will not be taken back."
+};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function field(label,obj,key,type="text"){
+ const l=document.createElement("label");l.textContent=label;
+ const i=document.createElement(type==="area"?"textarea":"input");
+ if(type!=="area")i.type=type;else i.rows=key==="text"?8:3;
+ if(type==="number"){i.min=0;i.step="any"}
+ i.value=obj[key];
+ i.oninput=()=>{obj[key]=i.value;render()};
+ l.appendChild(i);return l;
+}
+function removeBtn(list,i){
+ const b=document.createElement("button");b.className="remove";b.textContent="Remove";
+ b.onclick=()=>{list.splice(i,1);build()};return b;
+}
+function build(){
+ ["meta","bill","co","items","lays"].forEach(id=>$(id).innerHTML="");
+ $("meta").append(field("Quotation no.",d.meta,"no"),field("Date",d.meta,"date","date"),field("Valid until",d.meta,"valid","date"));
+ $("bill").append(field("Name",d.bill,"name"),field("Address",d.bill,"addr","area"),field("GSTIN",d.bill,"gstin"),field("Place of supply",d.bill,"place"));
+ $("co").append(field("Company name",d.co,"name"),field("Address and GSTIN",d.co,"addr","area"));
+ d.items.forEach((it,i)=>{
+  const box=document.createElement("div"),a=document.createElement("div"),b=document.createElement("div");
+  box.className="box";a.className=b.className="row";
+  a.append(field("HSN",it,"hsn"),field("Qty",it,"qty","number"),field("Unit",it,"unit"));
+  b.append(field("Rate",it,"rate","number"),field("Discount (₹)",it,"disc","number"));
+  box.append(field("Description",it,"desc"),a,b,removeBtn(d.items,i));
+  $("items").append(box);
+ });
+ d.lays.forEach((s,i)=>{
+  const box=document.createElement("div");box.className="box";
+  box.append(field("Heading",s,"title"),field("Instructions",s,"text","area"),removeBtn(d.lays,i));
+  $("lays").append(box);
+ });
+ render();
+}
+function addItem(){d.items.push({desc:"",hsn:"6802",qty:1,unit:"SQFT",rate:0,disc:0});build()}
+function addLay(){d.lays.push({title:"",text:""});build()}
+
+const money=p=>(p/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const dt=s=>s?new Date(s+"T00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"";
+
+function words(n){
+ const a="Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen".split(" ");
+ const t="- - Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety".split(" ");
+ if(n<20)return a[n];
+ if(n<100)return t[n/10|0]+(n%10?" "+a[n%10]:"");
+ for(const [v,w] of [[1e7,"Crore"],[1e5,"Lakh"],[1e3,"Thousand"],[100,"Hundred"]])
+  if(n>=v)return words(Math.floor(n/v))+" "+w+(n%v?" "+words(n%v):"");
+}
+
+function render(){
+ let taxable=0; // all totals in paise
+ const rows=d.items.map((it,i)=>{
+  const amt=Math.max(0,Math.round((it.qty*it.rate-it.disc)*100));taxable+=amt;
+  return `<tr><td>${i+1}</td><td>${esc(it.desc)}</td><td>${esc(it.hsn)}</td><td class="n">${esc(it.qty)}</td><td>${esc(it.unit)}</td><td class="n">${money(it.rate*100)}</td><td class="n">${money(it.disc*100)}</td><td class="n">${money(amt)}</td></tr>`;
+ }).join("");
+ const inState=["","kerala"].includes(d.bill.place.trim().toLowerCase());
+ const half=Math.round(taxable*0.025),igst=Math.round(taxable*0.05);
+ const tax=inState?half*2:igst,total=taxable+tax;
+ const taxRows=inState?`<tr><td>CGST 2.5%</td><td class="n">${money(half)}</td></tr><tr><td>SGST 2.5%</td><td class="n">${money(half)}</td></tr>`:`<tr><td>IGST 5%</td><td class="n">${money(igst)}</td></tr>`;
+ const rs=Math.floor(total/100),ps=total%100;
+
+ $("paper").innerHTML=`
+ <div class="head"><div><h1>${esc(d.co.name)}</h1><div class="pre">${esc(d.co.addr)}</div></div>
+ <div class="r"><h3>QUOTATION</h3>${esc(d.meta.no)}<br>Date: ${dt(d.meta.date)}<br>Valid until: ${dt(d.meta.valid)}</div></div>
+ <p style="margin-top:16px"><b>Bill to:</b> ${esc(d.bill.name)}<br><span class="pre">${esc(d.bill.addr)}</span><br>GSTIN: ${esc(d.bill.gstin)}<br>Place of supply: ${esc(d.bill.place)}</p>
+ <table class="items"><thead><tr><th>#</th><th>Description</th><th>HSN</th><th class="n">Qty</th><th>Unit</th><th class="n">Rate</th><th class="n">Disc.</th><th class="n">Taxable</th></tr></thead><tbody>${rows}</tbody></table>
+ <table class="totals"><tr><td>Taxable value</td><td class="n">${money(taxable)}</td></tr>${taxRows}<tr><td>Grand total</td><td class="n">₹${money(total)}</td></tr></table>
+ <p><b>Amount in words:</b> Rupees ${words(rs)}${ps?" and "+words(ps)+" Paise":""} Only</p>
+ ${d.notes?`<p style="margin-top:14px"><b>Notes:</b> <span class="pre">${esc(d.notes)}</span></p>`:""}
+ ${d.lays.length?"<h4>Laying instructions</h4>":""}
+ ${d.lays.map(s=>`<div class="lay-block"><b>${esc(s.title)}</b><div class="lay pre">${esc(s.text)}</div></div>`).join("")}
+ <p style="margin-top:10px"><b>Terms</b><br><span class="pre">${esc(d.terms)}</span></p>
+ <div class="sign">For ${esc(d.co.name)}<br><br><br>Authorised signatory</div>`;
+}
+function printDoc(){
+ const old=document.title;
+ document.title=(d.meta.no+" "+d.bill.name).replace(/[\/\\:*?"<>|]/g,"-"); // PDF file name
+ window.print();
+ document.title=old;
+}
+for(const k of ["notes","terms"]){$(k).value=d[k];$(k).oninput=e=>{d[k]=e.target.value;render()}}
+build();
+</script>
+</body>
+</html>
